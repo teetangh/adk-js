@@ -11,7 +11,7 @@ import {
   LogLevel,
   getArtifactServiceFromUri,
   getSessionServiceFromUri,
-  setLogLevel,
+  setLogLevel as setAdkCoreLogLevel,
 } from '@google/adk';
 import {Argument, Command, Option} from 'commander';
 import dotenv from 'dotenv';
@@ -162,21 +162,27 @@ program
   .addOption(BUNDLE_AGENT_FILE)
   .addOption(AGENT_FILE_MODULE_TYPE)
   .action((agentsDir: string, options: Record<string, string>) => {
-    setLogLevel(getLogLevelFromOptions(options));
+    const logLevel = getLogLevelFromOptions(options);
+    setAdkCoreLogLevel(logLevel);
 
-    const server = new AdkApiServer({
-      agentsDir: getAbsolutePath(agentsDir),
-      host: options['host'],
-      port: parseInt(options['port'], 10),
-      serveDebugUI: true,
-      allowOrigins: options['allow_origins'],
-      sessionService: getSessionServiceFromOptions(options),
-      artifactService: getArtifactServiceFromOptions(options),
-      otelToCloud: options['otel_to_cloud'] ? true : false,
-      agentFileLoadOptions: getAgentFileOptions(options),
-    });
+    try {
+      const server = new AdkApiServer({
+        logLevel,
+        agentsDir: getAbsolutePath(agentsDir),
+        host: options['host'],
+        port: parseInt(options['port'], 10),
+        serveDebugUI: true,
+        allowOrigins: options['allow_origins'],
+        sessionService: getSessionServiceFromOptions(options),
+        artifactService: getArtifactServiceFromOptions(options),
+        otelToCloud: options['otel_to_cloud'] ? true : false,
+        agentFileLoadOptions: getAgentFileOptions(options),
+      });
 
-    server.start();
+      server.start();
+    } catch (error) {
+      console.error('Error starting web server:', error);
+    }
   });
 
 program
@@ -194,21 +200,27 @@ program
   .addOption(COMPILE_AGENT_FILE)
   .addOption(BUNDLE_AGENT_FILE)
   .addOption(AGENT_FILE_MODULE_TYPE)
-  .action((agentsDir: string, options: Record<string, string>) => {
-    setLogLevel(getLogLevelFromOptions(options));
+  .action(async (agentsDir: string, options: Record<string, string>) => {
+    const logLevel = getLogLevelFromOptions(options);
+    setAdkCoreLogLevel(logLevel);
 
-    const server = new AdkApiServer({
-      agentsDir: getAbsolutePath(agentsDir),
-      host: options['host'],
-      port: parseInt(options['port'], 10),
-      serveDebugUI: false,
-      allowOrigins: options['allow_origins'],
-      sessionService: getSessionServiceFromOptions(options),
-      artifactService: getArtifactServiceFromOptions(options),
-      otelToCloud: options['otel_to_cloud'] ? true : false,
-      agentFileLoadOptions: getAgentFileOptions(options),
-    });
-    server.start();
+    try {
+      const server = new AdkApiServer({
+        logLevel,
+        agentsDir: getAbsolutePath(agentsDir),
+        host: options['host'],
+        port: parseInt(options['port'], 10),
+        serveDebugUI: false,
+        allowOrigins: options['allow_origins'],
+        sessionService: getSessionServiceFromOptions(options),
+        artifactService: getArtifactServiceFromOptions(options),
+        otelToCloud: options['otel_to_cloud'] ? true : false,
+        agentFileLoadOptions: getAgentFileOptions(options),
+      });
+      await server.start();
+    } catch (error) {
+      console.error('Error starting API server:', error);
+    }
   });
 
 program
@@ -233,16 +245,20 @@ program
     '--language <string>',
     'Optional. Either ts or js as the language to output.',
   )
-  .action((agentName: string, options: Record<string, string>) => {
-    createAgent({
-      agentName,
-      forceYes: !!options['yes'],
-      model: options['model'],
-      apiKey: options['api_key'],
-      project: options['project'],
-      region: options['region'],
-      language: options['language'],
-    });
+  .action(async (agentName: string, options: Record<string, string>) => {
+    try {
+      await createAgent({
+        agentName,
+        forceYes: !!options['yes'],
+        model: options['model'],
+        apiKey: options['api_key'],
+        project: options['project'],
+        region: options['region'],
+        language: options['language'],
+      });
+    } catch (error) {
+      console.error('Error creating agent:', error);
+    }
   });
 
 program
@@ -274,20 +290,24 @@ program
   .addOption(COMPILE_AGENT_FILE)
   .addOption(BUNDLE_AGENT_FILE)
   .addOption(AGENT_FILE_MODULE_TYPE)
-  .action((agentPath: string, options: Record<string, string>) => {
-    setLogLevel(getLogLevelFromOptions(options));
+  .action(async (agentPath: string, options: Record<string, string>) => {
+    setAdkCoreLogLevel(getLogLevelFromOptions(options));
 
-    runAgent({
-      agentPath,
-      inputFile: options['replay'],
-      savedSessionFile: options['resume'],
-      saveSession: getBoolean(options['save_session']),
-      sessionId: options['session_id'],
-      sessionService: getSessionServiceFromOptions(options),
-      artifactService: getArtifactServiceFromOptions(options),
-      otelToCloud: options['otel_to_cloud'] ? true : false,
-      agentFileLoadOptions: getAgentFileOptions(options),
-    });
+    try {
+      await runAgent({
+        agentPath,
+        inputFile: options['replay'],
+        savedSessionFile: options['resume'],
+        saveSession: getBoolean(options['save_session']),
+        sessionId: options['session_id'],
+        sessionService: getSessionServiceFromOptions(options),
+        artifactService: getArtifactServiceFromOptions(options),
+        otelToCloud: options['otel_to_cloud'] ? true : false,
+        agentFileLoadOptions: getAgentFileOptions(options),
+      });
+    } catch (error) {
+      console.error('Error running agent:', error);
+    }
   });
 
 const DEPLOY_COMMAND = program
@@ -335,7 +355,7 @@ DEPLOY_COMMAND.command('cloud_run')
   .addOption(COMPILE_AGENT_FILE)
   .addOption(BUNDLE_AGENT_FILE)
   .addOption(AGENT_FILE_MODULE_TYPE)
-  .action((agentPath: string, options: Record<string, string>) => {
+  .action(async (agentPath: string, options: Record<string, string>) => {
     const extraGcloudArgs = [];
     for (const arg of process.argv.slice(5)) {
       let argName = arg.replace(/^-+/, '');
@@ -349,22 +369,26 @@ DEPLOY_COMMAND.command('cloud_run')
       extraGcloudArgs.push(arg);
     }
 
-    deployToCloudRun({
-      agentPath: getAbsolutePath(agentPath),
-      project: options['project'],
-      region: options['region'],
-      serviceName: options['service_name'],
-      tempFolder: options['temp_folder'],
-      port: parseInt(options['port'], 10),
-      withUi: getBoolean(options['with_ui']),
-      logLevel: options['log_level'],
-      adkVersion: options['adk_version'],
-      allowOrigins: options['allow_origins'],
-      sessionServiceUri: options['session_service_uri'],
-      artifactServiceUri: options['artifact_service_uri'],
-      agentFileLoadOptions: getAgentFileOptions(options),
-      extraGcloudArgs,
-    });
+    try {
+      await deployToCloudRun({
+        agentPath: getAbsolutePath(agentPath),
+        project: options['project'],
+        region: options['region'],
+        serviceName: options['service_name'],
+        tempFolder: options['temp_folder'],
+        port: parseInt(options['port'], 10),
+        withUi: getBoolean(options['with_ui']),
+        logLevel: options['log_level'],
+        adkVersion: options['adk_version'],
+        allowOrigins: options['allow_origins'],
+        sessionServiceUri: options['session_service_uri'],
+        artifactServiceUri: options['artifact_service_uri'],
+        agentFileLoadOptions: getAgentFileOptions(options),
+        extraGcloudArgs,
+      });
+    } catch (error) {
+      console.error('Error deploying agent:', error);
+    }
   });
 
 try {
